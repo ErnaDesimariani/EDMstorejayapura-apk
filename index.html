@@ -1,0 +1,370 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="./manifest.json">
+<title>EDM Store Analisis</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f1f4f8;margin:0;padding:15px;color:#222}
+header{background:#174b83;color:white;padding:22px;border-radius:14px}
+header h2{margin:0 0 7px}
+nav{display:flex;gap:7px;overflow-x:auto;margin:15px 0}
+nav button{min-width:max-content;width:auto;margin:0;padding:11px}
+.card{background:white;padding:16px;border-radius:12px;margin-bottom:13px}
+h3{margin-top:0;color:#174b83}
+input,select{width:100%;padding:12px;margin:6px 0 12px;border:1px solid #ddd;border-radius:8px;background:white}
+button{background:#174b83;color:white;border:0;padding:12px;border-radius:8px;font-weight:bold;cursor:pointer}
+.danger{background:#b52b36}
+.small{font-size:13px;color:#666}
+.stat{font-size:23px;font-weight:bold;color:#174b83}
+.item{padding:10px 0;border-bottom:1px solid #eee}
+.item button{width:auto;padding:7px;margin-top:5px}
+</style>
+</head>
+<body>
+<header>
+<h2>EDM STORE ANALISIS</h2>
+Belanja mudah harga bersahabat
+<p class="small" style="color:white">Manajemen stok dan penjualan</p>
+</header>
+
+<nav>
+<button onclick="halaman('dashboard')">Dashboard</button>
+<button onclick="halaman('barang')">Barang</button>
+<button onclick="halaman('restock')">Stok Masuk</button>
+<button onclick="halaman('jual')">Penjualan</button>
+<button onclick="halaman('riwayat')">Riwayat</button>
+  <button onclick="halaman('laporan')">Laporan Bulanan</button>
+<button onclick="backupData()">Backup Data</button>
+<label>
+Pulihkan Data
+<input type="file" accept=".json" onchange="pulihkanData(this.files[0])">
+</label>
+</nav>
+
+<main id="isi"></main>
+
+<script>
+const KEY="edm_analisis_v2";
+let db=JSON.parse(localStorage.getItem(KEY)||'{"barang":[],"transaksi":[]}');
+
+function simpan(){
+localStorage.setItem(KEY,JSON.stringify(db));
+}
+function backupData(){
+ const data=JSON.stringify(db,null,2);
+ const file=new Blob([data],{type:"application/json"});
+ const url=URL.createObjectURL(file);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="Backup_EDM_Store.json";
+ a.click();
+ URL.revokeObjectURL(url);
+}
+
+function pulihkanData(file){
+ const reader=new FileReader();
+ reader.onload=function(e){
+  try{
+   const data=JSON.parse(e.target.result);
+   if(!data.barang||!data.transaksi) throw new Error();
+   db=data;
+   localStorage.setItem(KEY,JSON.stringify(db));
+   location.reload();
+  }catch(err){
+   alert("File backup tidak valid.");
+  }
+ };
+ reader.readAsText(file);
+}
+
+function rupiah(n){
+return "Rp"+Number(n||0).toLocaleString("id-ID");
+}
+
+function halaman(n){
+let isi=document.getElementById("isi");
+
+if(n==="dashboard"){
+let total=db.transaksi
+.filter(t=>t.jenis==="Penjualan")
+.reduce((s,t)=>s+t.jumlah,0);
+let omzet=db.transaksi
+.filter(t=>t.jenis==="Penjualan")
+.reduce((s,t)=>s+t.jumlah*t.harga,0);
+let untung=db.transaksi
+.filter(t=>t.jenis==="Penjualan")
+.reduce((s,t)=>s+t.untung,0);
+let urut=[...db.barang].sort((a,b)=>b.terjual-a.terjual);
+isi.innerHTML=`
+<div class="card"><h3>Ringkasan Penjualan</h3>
+<p>Total barang terjual</p><div class="stat">${total}</div>
+<p>Total omzet</p><div class="stat">${rupiah(omzet)}</div>
+<p>Keuntungan kotor</p><div class="stat">${rupiah(untung)}</div></div>
+
+<div class="card"><h3>Analisis Produk</h3>
+${urut.length?`
+<p>🏆 <b>Produk Paling Laris:</b> ${urut[0].terjual>0?urut[0].nama:"Belum ada"}</p>
+<p>📉 <b>Produk Paling Sedikit Terjual:</b> ${urut.some(b=>b.terjual>0)?[...urut].filter(b=>b.terjual>0).sort((a,b)=>a.terjual-b.terjual)[0].nama:"Belum ada"}</p>
+<hr>
+${urut.map(b=>`<div class="item"><b>${b.nama}</b><br>
+Terjual: ${b.terjual} | Stok: ${stok(b)}<br>
+${b.terjual===0?'⚠️ Belum pernah terjual':b.terjual===urut[0].terjual?'🏆 Produk terlaris':'Penjualan tercatat'}
+</div>`).join("")}
+
+<h3>📊 Grafik Penjualan Produk</h3>
+${urut.map(b=>`
+<p><b>${b.nama}</b> (${b.terjual} terjual)</p>
+<div style="background:#eee;border-radius:10px;height:18px;margin-bottom:12px;">
+<div style="background:#2196F3;width:${urut[0].terjual>0?(b.terjual/urut[0].terjual)*100:0}%;height:18px;border-radius:10px;"></div>
+</div>
+`).join("")}
+`:"Belum ada barang."}
+</div>`;
+}
+
+
+
+if(n==="barang"){
+isi.innerHTML=`
+<div class="card"><h3>Tambah Barang Baru</h3>
+<input id="nama" placeholder="Nama barang">
+<button onclick="tambahBarang()">Simpan Barang</button></div>
+
+<div class="card"><h3>Daftar Barang</h3>
+<input type="text" placeholder="🔍 Cari nama barang..."
+oninput="document.querySelectorAll('.barang-row').forEach(x=>x.style.display=x.dataset.nama.includes(this.value.toLowerCase())?'':'none')">
+
+${db.barang.map((b,i)=>`<div class="item barang-row" data-nama="${b.nama.toLowerCase()}"><b>${b.nama}</b><br>Stok: ${stok(b)} | Terjual: ${b.terjual}
+<br><b>${stok(b)===0?'🔴 STOK HABIS':stok(b)<=3?'🟠 STOK HAMPIR HABIS':'🟢 STOK AMAN'}</b>
+<br><button onclick="editBarang(${i})">Edit</button>
+<button class="danger" onclick="hapusBarang(${i})">Hapus</button></div>`).join("")||"Belum ada barang."}
+</div>`;
+}
+  
+
+
+if(n==="restock"){
+isi.innerHTML=`
+<div class="card"><h3>Tambah Stok / Restock</h3>
+<label>Nama barang</label>
+<select id="pilih">${db.barang.map((b,i)=>`<option value="${i}">${b.nama}</option>`).join("")}</select>
+<label>Jumlah barang datang</label>
+<input id="jumlah" type="number" min="1" placeholder="Contoh: 20">
+<label>Harga modal per barang</label>
+<input id="modal" type="number" min="1" placeholder="Contoh: 100000">
+<label>Jumlah barang reject</label>
+<input id="reject" type="number" min="0" value="0" placeholder="Contoh: 3">
+<label>Alasan reject</label>
+<input id="alasanReject" type="text" placeholder="Contoh: Pecah, penyok, mati">
+<button onclick="restock()">Simpan Stok Masuk</button>
+<p class="small">Stok layak jual dihitung otomatis setelah dikurangi barang reject.</p>
+</div>`;
+}
+  
+
+if(n==="jual"){
+isi.innerHTML=`
+<div class="card"><h3>Catat Penjualan</h3>
+<label>Pilih barang</label>
+<select id="pilih">${db.barang.map((b,i)=>`<option value="${i}">${b.nama} (Stok ${stok(b)})</option>`).join("")}</select>
+<label>Jumlah terjual</label>
+<input id="jumlah" type="number" min="1" placeholder="Jumlah">
+<label>Harga jual per barang</label>
+<input id="harga" type="number" min="1" placeholder="Harga jual">
+<button onclick="jual()">Simpan Penjualan</button>
+</div>`;
+}
+
+if(n==="riwayat"){
+isi.innerHTML=`
+<div class="card"><h3>Riwayat Transaksi</h3>
+${[...db.transaksi].reverse().map(t=>`
+<div class="item">
+<b>${t.nama}</b><br>
+${new Date(t.tanggal).toLocaleString("id-ID")}<br>
+Jenis: ${t.jenis}<br>
+Jumlah: ${t.jumlah}<br>
+${t.jenis==="Stok masuk"?`
+Modal per barang: ${rupiah(t.modal)}<br>
+Total pembelian: ${rupiah(t.modal*t.jumlah)}
+`:`
+Jumlah reject: ${t.reject||0} pcs<br>
+Alasan reject: ${t.alasanReject||"-"}
+<br>Kerugian reject: ${rupiah((t.reject||0)*t.modal)}
+Harga jual: ${rupiah(t.harga)}<br>
+Omzet: ${rupiah(t.harga*t.jumlah)}<br>
+Keuntungan: ${rupiah(t.untung)}
+`}
+</div>`).join("")||"Belum ada transaksi."}
+</div>`;
+}if(n==="laporan"){
+laporanPilih(new Date().toISOString().slice(0,7));
+}
+
+function stok(b){
+return b.batch.reduce((s,x)=>s+x.jumlah,0);
+}
+
+function tambahBarang(){
+let nama=document.getElementById("nama").value.trim();
+if(!nama)return alert("Isi nama barang");
+if(db.barang.some(b=>b.nama.toLowerCase()===nama.toLowerCase()))return alert("Barang sudah ada");
+db.barang.push({nama,batch:[],terjual:0});
+simpan();halaman("barang");
+}
+  function editBarang(i){
+let b=db.barang[i];
+
+let nama=prompt("Nama barang:",b.nama);
+if(nama===null)return;
+nama=nama.trim();
+if(!nama)return alert("Nama tidak boleh kosong");
+
+if(db.barang.some((x,j)=>j!==i&&x.nama.toLowerCase()===nama.toLowerCase()))
+return alert("Nama barang sudah digunakan");
+
+let jumlah=prompt("Jumlah stok sekarang:",stok(b));
+if(jumlah===null)return;
+jumlah=Number(jumlah);
+if(!Number.isInteger(jumlah)||jumlah<0)
+return alert("Jumlah stok tidak valid");
+
+let modalLama=b.batch.length?b.batch[0].modal:0;
+let modal=prompt("Modal per barang untuk stok tersisa:",modalLama);
+if(modal===null)return;
+modal=Number(modal);
+
+if(jumlah>0&&modal<=0)
+return alert("Modal harus lebih dari 0");
+
+b.nama=nama;
+b.batch=jumlah>0?[{jumlah,modal}]:[];
+
+simpan();
+alert("Barang berhasil diperbarui!");
+halaman("barang");
+  }
+
+function hapusBarang(i){
+if(stok(db.barang[i])>0)return alert("Stok masih tersedia. Habiskan stok terlebih dahulu.");
+if(!confirm("Hapus barang ini?"))return;
+db.barang.splice(i,1);
+simpan();halaman("barang");
+}
+
+
+function restock(){
+let i=Number(document.getElementById("pilih").value);
+let jumlah=Number(document.getElementById("jumlah").value);
+let modal=Number(document.getElementById("modal").value);
+let reject=Number(document.getElementById("reject").value)||0;
+let alasan=document.getElementById("alasanReject").value.trim();
+
+if(!db.barang[i]||jumlah<=0||modal<=0||reject<0||reject>jumlah)
+return alert("Periksa jumlah barang dan modal.");
+
+if(reject>0&&!alasan)
+return alert("Isi alasan barang reject.");
+
+let layak=jumlah-reject;
+
+if(layak>0){
+db.barang[i].batch.push({jumlah:layak,modal:modal});
+}
+
+db.transaksi.push({
+jenis:"Stok masuk",
+nama:db.barang[i].nama,
+jumlah:jumlah,
+modal:modal,
+reject:reject,
+alasanReject:alasan,
+tanggal:new Date().toISOString(),
+harga:0,
+untung:0
+});
+
+simpan();
+alert("Stok berhasil dicatat! Barang layak jual: "+layak+" pcs. Reject: "+reject+" pcs.");
+halaman("restock");
+}
+  
+
+function jual(){
+let i=Number(document.getElementById("pilih").value);
+let jumlah=Number(document.getElementById("jumlah").value);
+let harga=Number(document.getElementById("harga").value);
+let b=db.barang[i];
+if(!b||jumlah<=0||harga<=0)return alert("Isi data penjualan dengan benar");
+if(jumlah>stok(b))return alert("Stok tidak mencukupi!");
+let sisa=jumlah,modalTotal=0;
+for(let batch of b.batch){
+let ambil=Math.min(batch.jumlah,sisa);
+batch.jumlah-=ambil;
+modalTotal+=ambil*batch.modal;
+sisa-=ambil;
+if(sisa===0)break;
+}
+b.batch=b.batch.filter(x=>x.jumlah>0);
+b.terjual+=jumlah;
+let untung=(harga*jumlah)-modalTotal;
+db.transaksi.push({jenis:"Penjualan",nama:b.nama,jumlah,harga,modal:modalTotal,untung,tanggal:new Date().toISOString()});
+simpan();alert("Penjualan tersimpan!\nKeuntungan: "+rupiah(untung));halaman("jual");
+}
+
+function laporanPilih(bulan){
+let data=db.transaksi.filter(t=>
+t.jenis==="Penjualan" && t.tanggal.slice(0,7)===bulan
+);
+
+let reject=db.transaksi.filter(t=>
+t.jenis==="Stok masuk" && t.tanggal.slice(0,7)===bulan
+);
+
+let omzet=data.reduce((s,t)=>s+t.harga*t.jumlah,0);
+let modal=data.reduce((s,t)=>s+t.modal,0);
+let untung=data.reduce((s,t)=>s+t.untung,0);
+let jumlahReject=reject.reduce((s,t)=>s+(t.reject||0),0);
+let rugiReject=reject.reduce((s,t)=>s+(t.reject||0)*t.modal,0);
+
+let produk={};
+data.forEach(t=>{
+produk[t.nama]=(produk[t.nama]||0)+t.jumlah;
+});
+let urut=Object.entries(produk).sort((a,b)=>b[1]-a[1]);
+
+document.getElementById("isi").innerHTML=`
+<div class="card">
+<h3>Laporan Bulanan</h3>
+<input type="month" id="bulan" value="${bulan}" onchange="laporanPilih(this.value)">
+<p>Total transaksi: ${data.length}</p>
+<p>Total omzet: <b>${rupiah(omzet)}</b></p>
+<p>Total modal: <b>${rupiah(modal)}</b></p>
+<p>Keuntungan: <b>${rupiah(untung)}</b></p>
+</div>
+<div class="card">
+<h3>Barang Reject</h3>
+<p>Jumlah reject: <b>${jumlahReject} pcs</b></p>
+<p>Kerugian reject: <b>${rupiah(rugiReject)}</b></p>
+</div>
+<div class="card">
+<h3>Analisis Produk</h3>
+${urut.map(x=>`<p>${x[0]}: ${x[1]} terjual</p>`).join("")||"Belum ada penjualan bulan ini."}
+</div>`;
+                               }
+  
+halaman("dashboard");
+</script>
+  <script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js");
+  });
+}
+  </script>
+</body>
+</html>
