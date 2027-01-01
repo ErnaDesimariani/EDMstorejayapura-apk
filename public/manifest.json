@@ -1,0 +1,10 @@
+{
+  "name": "EDM Store Management",
+  "short_name": "EDM Store",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2196F3",
+  "orientation": "portrait",
+  "icons": []
+}
